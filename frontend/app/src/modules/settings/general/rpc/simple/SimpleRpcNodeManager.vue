@@ -9,7 +9,7 @@ import RowActions from '@/modules/shell/components/RowActions.vue';
 import SimpleTable from '@/modules/shell/components/SimpleTable.vue';
 
 const { setting } = defineProps<{
-  setting: 'ksmRpcEndpoint' | 'dotRpcEndpoint' | 'beaconRpcEndpoint' | 'btcMempoolApi';
+  setting: 'ksmRpcEndpoint' | 'dotRpcEndpoint' | 'beaconRpcEndpoint' | 'btcMempoolApi' | 'nuthatchApiEndpoint';
 }>();
 
 const { t } = useI18n({ useScope: 'global' });

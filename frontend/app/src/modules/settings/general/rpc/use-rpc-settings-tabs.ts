@@ -10,6 +10,7 @@ export const RpcSettingKey = {
   BTC_MEMPOOL: 'btcMempoolApi',
   DOT: 'dotRpcEndpoint',
   KSM: 'ksmRpcEndpoint',
+  NUTHATCH: 'nuthatchApiEndpoint',
 } as const;
 
 export type RpcSettingKey = typeof RpcSettingKey[keyof typeof RpcSettingKey];
@@ -86,6 +87,12 @@ export function useRpcSettingsTabs(): UseRpcSettingsTabsReturn {
       name: 'ETH Beacon Node',
       setting: RpcSettingKey.BEACON,
     },
+    {
+      id: 'nuthatch_nest',
+      image: getPublicServiceImagePath('nuthatch.svg'),
+      name: 'Nuthatch nest',
+      setting: RpcSettingKey.NUTHATCH,
+    },
   ]);
 
   const rpcSettingTabs = computed<RpcSettingTab[]>(() => [
@@ -112,7 +119,7 @@ export function useRpcSettingsTabs(): UseRpcSettingsTabsReturn {
     return get(rpcSettingTabs).find(tab => tabKey(tab) === key);
   });
 
-  // Single-value endpoints (BTC Mempool, KSM, DOT, Beacon) carry a `setting` key
+  // Single-value endpoints (BTC Mempool, KSM, DOT, Beacon, Nuthatch) carry a `setting` key
   // and only ever store one URL — the "Add node" button doesn't apply.
   const canAddNode = computed<boolean>(() => {
     const tab = get(activeTab);

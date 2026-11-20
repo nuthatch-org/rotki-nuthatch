@@ -2,6 +2,7 @@
 Changelog
 =========
 
+* :feature:`-` A self-hosted nuthatch nest can now be used as an Ethereum indexer. Set its address under Settings > RPC Nodes > Nuthatch nest and put Nuthatch in Ethereum's indexer order. rotki then asks the nest for transactions, internal transactions and token transfers, and falls back to the next indexer for anything the nest has not indexed.
 * :release:`1.44.3 <2026-11-11>`
 * :bug:`-` Restoring a premium backup while creating an account now keeps the settings chosen at account creation, such as the usage analytics choice, instead of replacing them with the ones in the backup.
 * :bug:`13640` Compound v3 liquidations are now properly decoded, showing the seized collateral and the repaid debt.
