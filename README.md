@@ -49,6 +49,10 @@ cp .env.example .env   # set ETH_RPC_URL
 docker compose up -d
 ```
 
+The nest reads your accounts' history from block 0, so `ETH_RPC_URL` must be an archive node, and
+internal transactions need one that answers `trace_filter`. A pruned public RPC registers the
+accounts but cannot backfill them.
+
 Then, in rotki, open Settings > Chains > Indexer Order and put Nuthatch first in Ethereum's
 order. The nest's address is already the default, `http://127.0.0.1:8288`; to use a nest elsewhere,
 set it under Settings > RPC Nodes > Nuthatch nest. A nest accepts account registration only from
