@@ -1,0 +1,54 @@
+# rotki-nuthatch with a nuthatch nest as its Ethereum indexer.
+#
+#   cp .env.example .env    # set ETH_RPC_URL
+#   docker compose up -d    # then open http://127.0.0.1:8084
+#
+# The nest shares rotki's network namespace and binds 127.0.0.1:8288, which is rotki's default
+# nuthatch_api_endpoint. A nest accepts /api/watch only on a loopback bind from the same machine,
+# so this is what lets rotki register its accounts without a token or --local-host.
+services:
+  rotki:
+    image: ${ROTKI_IMAGE:-ghcr.io/nuthatch-org/rotki-nuthatch:latest}
+    ports:
+      - "127.0.0.1:8084:80"
+    volumes:
+      - rotki-data:/data
+      - rotki-logs:/logs
+    restart: unless-stopped
+
+  nest-init:
+    image: busybox:1.37
+    # The nest image runs as uid 10001 and needs its directory writable.
+    command: ["sh", "-c", "cp /seed/nuthatch.toml /nest/nuthatch.toml && chown -R 10001:10001 /nest"]
+    volumes:
+      - ./nest/nuthatch.toml:/seed/nuthatch.toml:ro
+      - nest-data:/nest
+
+  nest:
+    image: ${NUTHATCH_IMAGE:-ghcr.io/nuthatch-org/nuthatch:5.23.0}
+    # Published for amd64 only; on Apple Silicon this runs under emulation.
+    platform: linux/amd64
+    network_mode: "service:rotki"
+    depends_on:
+      rotki:
+        condition: service_started
+      nest-init:
+        condition: service_completed_successfully
+    command:
+      - dev
+      - --dir
+      - /nest
+      - --listen
+      - 127.0.0.1:8288
+      - --rpc
+      - ${ETH_RPC_URL:?set ETH_RPC_URL in .env}
+      - --trace-rpc
+      - ${ETH_TRACE_RPC_URL:-${ETH_RPC_URL}}
+    volumes:
+      - nest-data:/nest
+    restart: unless-stopped
+
+volumes:
+  rotki-data:
+  rotki-logs:
+  nest-data:

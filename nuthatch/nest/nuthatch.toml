@@ -1,0 +1,9 @@
+# An address-history nest for rotki (RFC-0063). rotki registers the accounts it tracks
+# through /api/watch, so the list can start empty. The RPC comes from --rpc in the compose file.
+[nest]
+name = "rotki"
+chain = "mainnet"
+chain_id = 1
+
+[address_history]
+addresses = []

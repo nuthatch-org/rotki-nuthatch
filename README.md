@@ -1,3 +1,63 @@
+# rotki-nuthatch
+
+**This is an unofficial fork of [rotki](https://github.com/rotki/rotki). It is not affiliated with,
+endorsed by or supported by the rotki team or Rotki Solutions GmbH.** Report problems with this build
+here, not to rotki.
+
+rotki is © Rotki Solutions GmbH and is licensed under the [GNU AGPL-3.0](LICENSE.md). This fork is
+distributed under the same licence, and its source is this repository.
+
+## What it adds
+
+The fork is the latest rotki release plus the nuthatch indexer patches that are not merged upstream
+yet. They let rotki use a self-hosted [nuthatch](https://nuthatch-indexer.com) nest as an EVM
+indexer, so your address history comes from a node you run instead of a third-party explorer.
+
+- A nuthatch nest as an indexer for transactions, internal transactions and token transfers, on any
+  EVM chain whose indexer order names it. Anything the nest has not indexed falls through to the
+  next indexer in the order.
+- A range that starts before the nest's history is split at the nest's first block, so the part
+  the nest holds is never sent to a third party.
+- Ethereum validators: produced blocks, withdrawals and the validators the nest watches, read from
+  the nest before beaconcha.in.
+- rotki registers the accounts and validators it tracks with the nest.
+
+Nothing is used until you put Nuthatch in a chain's indexer order. The patches add no database
+migrations. One caveat on going back: internal transactions fetched from a nest are stored with a
+source value upstream rotki does not know yet, so after switching back to upstream rotki, purge
+and re-pull those chains' transactions.
+
+The fork will be retired once upstream merges the nuthatch indexer
+([rotki/rotki#13686](https://github.com/rotki/rotki/pull/13686)).
+
+## Running it
+
+```sh
+docker run -d --name rotki -p 127.0.0.1:8084:80 -v rotki-data:/data -v rotki-logs:/logs \
+  ghcr.io/nuthatch-org/rotki-nuthatch:latest
+```
+
+Images are tagged `<rotki version>-nuthatch.<n>`, for example `v1.44.3-nuthatch.1`, and `latest`.
+The image is built from rotki's own Dockerfile and runs the same way as `rotki/rotki`.
+
+[`nuthatch/docker-compose.yml`](nuthatch/docker-compose.yml) runs the image together with an
+Ethereum address-history nest:
+
+```sh
+cd nuthatch
+cp .env.example .env   # set ETH_RPC_URL
+docker compose up -d
+```
+
+Then, in rotki, open Settings > Chains > Indexer Order and put Nuthatch first in Ethereum's
+order. The nest's address is already the default, `http://127.0.0.1:8288`; to use a nest elsewhere,
+set it under Settings > RPC Nodes > Nuthatch nest. A nest accepts account registration only from
+the same machine, so a remote nest needs its accounts added there.
+
+---
+
+The upstream rotki README follows, unchanged.
+
 <div id="top"></div>
 
 <p align="center">

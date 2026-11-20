@@ -3,6 +3,7 @@ on:
   push:
     tags:
       - 'v*'
+      - '!v*-nuthatch.*'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
