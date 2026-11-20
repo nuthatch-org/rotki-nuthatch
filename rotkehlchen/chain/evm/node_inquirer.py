@@ -2,7 +2,7 @@ import itertools
 import json
 import logging
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from itertools import zip_longest
@@ -69,10 +69,12 @@ from rotkehlchen.constants.timing import TOKEN_QUERY_FAILURE_COOLDOWN
 from rotkehlchen.db.settings import CachedSettings
 from rotkehlchen.errors.misc import (
     BlockchainQueryError,
+    BlockRangeOutsideBounds,
     BlockscoutIncompleteResponse,
     ChainNotSupported,
     ContractReverted,
     EventNotInABI,
+    IndexerHistoryStartsAt,
     IndexerRangeNotCovered,
     InputError,
     NoAvailableIndexers,
@@ -81,6 +83,7 @@ from rotkehlchen.errors.misc import (
     RecoverableRemoteError,
     RemoteError,
     RequestTooLargeError,
+    TimestampLookupUnsupported,
     TokenQueryFailed,
 )
 from rotkehlchen.errors.serialization import DeserializationError
@@ -153,6 +156,12 @@ def _is_contract_revert(error: ContractLogicError) -> bool:
 DEGRADED_INDEXERS: Final[ContextVar[frozenset[EvmIndexer]]] = ContextVar(
     'evm_degraded_indexers',
     default=frozenset(),
+)
+# The lowest and highest block the ranges being queried may reach, None for no limit. Scoped to
+# the body of blocks_within, to keep each side of an indexer's history start to its own indexers.
+BLOCK_BOUNDS: Final[ContextVar[tuple[int | None, int | None]]] = ContextVar(
+    'evm_block_bounds',
+    default=(None, None),
 )
 
 
@@ -1988,6 +1997,9 @@ class EvmNodeInquirer(EVMRPCMixin, LockableQueryMixIn):
         than an error, which reads as "the address had no activity" and gets the range
         recorded as fully queried. That is how a stale indexer silently costs a user a day
         of history that only a manual repull brings back.
+
+        May raise:
+        - BlockRangeOutsideBounds if none of the period's blocks lie within blocks_within
         """
         if period.range_type != 'timestamps':
             yield period  # already blocks, nothing was resolved and nothing can be stale
@@ -2006,6 +2018,16 @@ class EvmNodeInquirer(EVMRPCMixin, LockableQueryMixIn):
                 period.from_value, period.to_value,
             )
 
+        lowest, highest = BLOCK_BOUNDS.get()
+        if lowest is not None:
+            from_block = max(from_block, lowest)
+        if highest is not None:
+            to_block = min(to_block, highest)
+        if from_block > to_block:
+            raise BlockRangeOutsideBounds(
+                f'The {self.chain_name} range {period.from_value} - {period.to_value} has no '
+                f'block between {lowest} and {highest}',
+            )
         token = DEGRADED_INDEXERS.set(DEGRADED_INDEXERS.get() | failed)
         try:
             yield TimestampOrBlockRange(
@@ -2015,6 +2037,17 @@ class EvmNodeInquirer(EVMRPCMixin, LockableQueryMixIn):
             )
         finally:
             DEGRADED_INDEXERS.reset(token)
+
+    @staticmethod
+    @contextmanager
+    def blocks_within(lowest: int | None, highest: int | None) -> Generator[None]:
+        """Keep the block ranges block_range_skipping_stale_indexers resolves in the body
+        between lowest and highest."""
+        token = BLOCK_BOUNDS.set((lowest, highest))
+        try:
+            yield
+        finally:
+            BLOCK_BOUNDS.reset(token)
 
     def maybe_timestamp_to_block_range(
             self,
@@ -2408,6 +2441,7 @@ class EvmNodeInquirer(EVMRPCMixin, LockableQueryMixIn):
     def _try_indexers(self, func: Callable[[EtherscanLikeApi], T]) -> T:
         """Tries to call the given function on the indexers in order until one succeeds.
         May raise:
+        - IndexerHistoryStartsAt if an indexer's history starts inside the range
         - IndexerRangeNotCovered if every indexer that serves the chain cannot serve the range
         - RemoteError if all indexers fail
         - NoAvailableIndexers if there are no indexers available
@@ -2455,12 +2489,17 @@ class EvmNodeInquirer(EVMRPCMixin, LockableQueryMixIn):
                     failed.add(indexer_name)
             except RequestTooLargeError:
                 raise  # Let RequestTooLargeError bubble up for retry logic in callers
+            except IndexerHistoryStartsAt:
+                # The indexer serves the range from its history start. Asking the next one for
+                # all of it would hand that part to a third party, so the caller splits it.
+                raise
             except (RemoteError, DeserializationError) as e:
                 log.warning(f'Failed to query {indexer.name} due to {e!s}. Trying next indexer.')
                 if isinstance(e, BlockscoutIncompleteResponse):
                     blockscout_incomplete_response = True
                 errors.append((indexer.name, e))
-                failed.add(indexer_name)
+                if not isinstance(e, TimestampLookupUnsupported):
+                    failed.add(indexer_name)
             else:
                 return result, indexer_name, frozenset(failed)
 
